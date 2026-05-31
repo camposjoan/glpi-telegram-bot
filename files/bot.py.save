@@ -1,0 +1,530 @@
+nano /home/usuario/Escritorio/files/bot.py"""
+Bot de Telegram con integración GLPI
+Funcionalidades: Crear, consultar, actualizar tickets y recibir notificaciones
+"""
+
+import logging
+import os
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    MessageHandler,
+    CallbackQueryHandler,
+    ConversationHandler,
+    ContextTypes,
+    filters,
+)
+from glpi_client import GLPIClient
+from config import Config
+from notifier import GLPINotifier
+
+# Logging
+logging.basicConfig(
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO,
+    handlers=[
+        logging.FileHandler("bot.log"),
+        logging.StreamHandler()
+    ]
+)
+logger = logging.getLogger(__name__)
+
+# Estados de conversación
+(
+    TICKET_TITULO,
+    TICKET_DESCRIPCION,
+    TICKET_URGENCIA,
+    TICKET_TIPO,
+    TICKET_CONFIRMAR,
+    ACTUALIZAR_ID,
+    ACTUALIZAR_ACCION,
+    ACTUALIZAR_COMENTARIO,
+    CERRAR_ID,
+    CERRAR_MOTIVO,
+) = range(10)
+
+
+def get_glpi(context: ContextTypes.DEFAULT_TYPE) -> GLPIClient:
+    """Obtiene o crea el cliente GLPI en el contexto."""
+    if "glpi" not in context.bot_data:
+        context.bot_data["glpi"] = GLPIClient(
+            Config.GLPI_URL,
+            Config.GLPI_APP_TOKEN,
+            Config.GLPI_USER_TOKEN,
+        )
+    return context.bot_data["glpi"]
+
+
+def check_authorized(user_id: int) -> bool:
+    """Verifica si el usuario está autorizado."""
+    if not Config.AUTHORIZED_USERS:
+        return True  # Si no hay lista, todos pueden usar el bot
+    return user_id in Config.AUTHORIZED_USERS
+
+
+# ─────────────────────────────────────────────
+# COMANDOS BÁSICOS
+# ─────────────────────────────────────────────
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not check_authorized(update.effective_user.id):
+        await update.message.reply_text("⛔ No tienes permiso para usar este bot.")
+        return
+
+    text = (
+        "👋 *Bot de soporte GLPI*\n\n"
+        "Puedo gestionar tus tickets de soporte directamente desde Telegram.\n\n"
+        "📋 *Comandos disponibles:*\n"
+        "• /nuevo — Crear un nuevo ticket\n"
+        "• /mis\_tickets — Ver tus tickets abiertos\n"
+        "• /ticket \<id\> — Ver detalle de un ticket\n"
+        "• /actualizar \<id\> — Actualizar o comentar un ticket\n"
+        "• /cerrar \<id\> — Cerrar un ticket\n"
+        "• /estado — Estado de conexión con GLPI\n"
+        "• /ayuda — Ver esta ayuda\n"
+    )
+    await update.message.reply_text(text, parse_mode="MarkdownV2")
+
+
+async def ayuda(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await start(update, context)
+
+
+async def estado(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not check_authorized(update.effective_user.id):
+        return
+    glpi = get_glpi(context)
+    try:
+        ok = glpi.test_connection()
+        if ok:
+            await update.message.reply_text("✅ Conexión con GLPI: *OK*", parse_mode="Markdown")
+        else:
+            await update.message.reply_text("❌ No se pudo conectar con GLPI. Revisa la configuración.")
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error al conectar con GLPI:\n`{e}`", parse_mode="Markdown")
+
+
+# ─────────────────────────────────────────────
+# CREAR TICKET (conversación)
+# ─────────────────────────────────────────────
+
+async def nuevo_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not check_authorized(update.effective_user.id):
+        await update.message.reply_text("⛔ No tienes permiso.")
+        return ConversationHandler.END
+
+    context.user_data.clear()
+    await update.message.reply_text(
+        "📝 *Crear nuevo ticket*\n\nEscribe el *título* del ticket:",
+        parse_mode="Markdown"
+    )
+    return TICKET_TITULO
+
+
+async def recibir_titulo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["titulo"] = update.message.text.strip()
+    await update.message.reply_text("📄 Escribe la *descripción* del problema con el mayor detalle posible:", parse_mode="Markdown")
+    return TICKET_DESCRIPCION
+
+
+async def recibir_descripcion(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["descripcion"] = update.message.text.strip()
+
+    keyboard = [
+        [InlineKeyboardButton("🟢 Baja", callback_data="urg_1"),
+         InlineKeyboardButton("🟡 Media", callback_data="urg_2")],
+        [InlineKeyboardButton("🟠 Alta", callback_data="urg_3"),
+         InlineKeyboardButton("🔴 Muy alta", callback_data="urg_4")],
+        [InlineKeyboardButton("🚨 Crítica", callback_data="urg_5")],
+    ]
+    await update.message.reply_text(
+        "⚡ Selecciona la *urgencia* del ticket:",
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode="Markdown"
+    )
+    return TICKET_URGENCIA
+
+
+async def recibir_urgencia(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    nivel = int(query.data.split("_")[1])
+    labels = {1: "Baja", 2: "Media", 3: "Alta", 4: "Muy alta", 5: "Crítica"}
+    context.user_data["urgencia"] = nivel
+    context.user_data["urgencia_label"] = labels[nivel]
+
+    keyboard = [
+        [InlineKeyboardButton("🐛 Incidencia", callback_data="tipo_1"),
+         InlineKeyboardButton("🔧 Solicitud", callback_data="tipo_2")],
+    ]
+    await query.edit_message_text(
+        f"✅ Urgencia: *{labels[nivel]}*\n\n🗂 Selecciona el *tipo* de ticket:",
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode="Markdown"
+    )
+    return TICKET_TIPO
+
+
+async def recibir_tipo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    tipo = int(query.data.split("_")[1])
+    labels = {1: "Incidencia", 2: "Solicitud"}
+    context.user_data["tipo"] = tipo
+    context.user_data["tipo_label"] = labels[tipo]
+
+    d = context.user_data
+    resumen = (
+        f"📋 *Resumen del ticket:*\n\n"
+        f"*Título:* {d['titulo']}\n"
+        f"*Descripción:* {d['descripcion']}\n"
+        f"*Urgencia:* {d['urgencia_label']}\n"
+        f"*Tipo:* {d['tipo_label']}\n\n"
+        f"¿Confirmas la creación?"
+    )
+    keyboard = [
+        [InlineKeyboardButton("✅ Confirmar", callback_data="confirm_yes"),
+         InlineKeyboardButton("❌ Cancelar", callback_data="confirm_no")],
+    ]
+    await query.edit_message_text(resumen, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="Markdown")
+    return TICKET_CONFIRMAR
+
+
+async def confirmar_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if query.data == "confirm_no":
+        await query.edit_message_text("❌ Ticket cancelado.")
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    glpi = get_glpi(context)
+    d = context.user_data
+    user = update.effective_user
+
+    try:
+        ticket_id = glpi.create_ticket(
+            title=d["titulo"],
+            description=d["descripcion"],
+            urgency=d["urgencia"],
+            ticket_type=d["tipo"],
+            requester_name=f"{user.first_name} {user.last_name or ''}".strip(),
+        )
+        await query.edit_message_text(
+            f"✅ *Ticket #{ticket_id} creado correctamente*\n\n"
+            f"Usa /ticket {ticket_id} para ver su estado.",
+            parse_mode="Markdown"
+        )
+    except Exception as e:
+        logger.error(f"Error creando ticket: {e}")
+        await query.edit_message_text(f"❌ Error al crear el ticket:\n`{e}`", parse_mode="Markdown")
+
+    context.user_data.clear()
+    return ConversationHandler.END
+
+
+# ─────────────────────────────────────────────
+# CONSULTAR TICKETS
+# ─────────────────────────────────────────────
+
+async def mis_tickets(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not check_authorized(update.effective_user.id):
+        return
+    glpi = get_glpi(context)
+    try:
+        tickets = glpi.get_my_tickets()
+        if not tickets:
+            await update.message.reply_text("📭 No tienes tickets abiertos en este momento.")
+            return
+
+        lines = ["📋 *Tus tickets abiertos:*\n"]
+        for t in tickets[:15]:  # máximo 15
+            estado_icon = {"1": "🆕", "2": "⚙️", "3": "⏳", "4": "🔄", "5": "✅", "6": "❌"}.get(str(t.get("status", "")), "❓")
+            lines.append(f"{estado_icon} *#{t['id']}* — {t['name']}")
+        lines.append("\nUsa /ticket <id> para ver el detalle.")
+        await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error consultando tickets:\n`{e}`", parse_mode="Markdown")
+
+
+async def ver_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not check_authorized(update.effective_user.id):
+        return
+    if not context.args:
+        await update.message.reply_text("Uso: /ticket <id>")
+        return
+
+    ticket_id = context.args[0]
+    glpi = get_glpi(context)
+    try:
+        t = glpi.get_ticket(ticket_id)
+        estado_map = {"1": "🆕 Nuevo", "2": "⚙️ En proceso (asignado)", "3": "⏳ En proceso (planificado)", "4": "🔄 Pendiente", "5": "✅ Resuelto", "6": "❌ Cerrado"}
+        urgencia_map = {"1": "🟢 Baja", "2": "🟡 Media", "3": "🟠 Alta", "4": "🔴 Muy alta", "5": "🚨 Crítica"}
+
+        msg = (
+            f"🎫 *Ticket #{t['id']}*\n\n"
+            f"*Título:* {t.get('name', 'N/A')}\n"
+            f"*Estado:* {estado_map.get(str(t.get('status', '')), str(t.get('status', '')))}\n"
+            f"*Urgencia:* {urgencia_map.get(str(t.get('urgency', '')), str(t.get('urgency', '')))}\n"
+            f"*Fecha apertura:* {t.get('date', 'N/A')}\n"
+            f"*Descripción:* {t.get('content', 'N/A')[:300]}\n"
+        )
+        keyboard = [
+            [InlineKeyboardButton("💬 Añadir comentario", callback_data=f"comment_{ticket_id}"),
+             InlineKeyboardButton("🔒 Cerrar ticket", callback_data=f"close_{ticket_id}")],
+        ]
+        await update.message.reply_text(msg, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard))
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error al obtener el ticket #{ticket_id}:\n`{e}`", parse_mode="Markdown")
+
+
+# ─────────────────────────────────────────────
+# ACTUALIZAR TICKET (conversación)
+# ─────────────────────────────────────────────
+
+async def actualizar_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not check_authorized(update.effective_user.id):
+        return ConversationHandler.END
+
+    if context.args:
+        context.user_data["ticket_id"] = context.args[0]
+        return await pedir_accion_actualizacion(update, context)
+
+    await update.message.reply_text("🔧 *Actualizar ticket*\n\nEscribe el *ID* del ticket a actualizar:", parse_mode="Markdown")
+    return ACTUALIZAR_ID
+
+
+async def recibir_id_actualizar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["ticket_id"] = update.message.text.strip()
+    return await pedir_accion_actualizacion(update, context)
+
+
+async def pedir_accion_actualizacion(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    ticket_id = context.user_data.get("ticket_id")
+    keyboard = [
+        [InlineKeyboardButton("💬 Añadir comentario", callback_data="act_comentario")],
+        [InlineKeyboardButton("⏳ Marcar en espera", callback_data="act_pendiente")],
+        [InlineKeyboardButton("✅ Marcar como resuelto", callback_data="act_resuelto")],
+        [InlineKeyboardButton("❌ Cancelar", callback_data="act_cancel")],
+    ]
+    msg = f"🔧 *Ticket #{ticket_id}*\n\n¿Qué acción quieres realizar?"
+    if update.callback_query:
+        await update.callback_query.edit_message_text(msg, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="Markdown")
+    else:
+        await update.message.reply_text(msg, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="Markdown")
+    return ACTUALIZAR_ACCION
+
+
+async def recibir_accion_actualizacion(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if query.data == "act_cancel":
+        await query.edit_message_text("❌ Actualización cancelada.")
+        return ConversationHandler.END
+
+    context.user_data["accion"] = query.data
+    ticket_id = context.user_data.get("ticket_id")
+    glpi = get_glpi(context)
+
+    if query.data == "act_comentario":
+        await query.edit_message_text(f"💬 Escribe el comentario para el ticket *#{ticket_id}*:", parse_mode="Markdown")
+        return ACTUALIZAR_COMENTARIO
+
+    # Acciones directas sin comentario
+    try:
+        if query.data == "act_pendiente":
+            glpi.update_ticket_status(ticket_id, status=4)
+            await query.edit_message_text(f"⏳ Ticket *#{ticket_id}* marcado como *Pendiente*.", parse_mode="Markdown")
+        elif query.data == "act_resuelto":
+            glpi.update_ticket_status(ticket_id, status=5)
+            await query.edit_message_text(f"✅ Ticket *#{ticket_id}* marcado como *Resuelto*.", parse_mode="Markdown")
+    except Exception as e:
+        await query.edit_message_text(f"❌ Error al actualizar:\n`{e}`", parse_mode="Markdown")
+
+    return ConversationHandler.END
+
+
+async def recibir_comentario(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    comentario = update.message.text.strip()
+    ticket_id = context.user_data.get("ticket_id")
+    glpi = get_glpi(context)
+    try:
+        glpi.add_followup(ticket_id, comentario)
+        await update.message.reply_text(f"✅ Comentario añadido al ticket *#{ticket_id}*.", parse_mode="Markdown")
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error al añadir comentario:\n`{e}`", parse_mode="Markdown")
+    context.user_data.clear()
+    return ConversationHandler.END
+
+
+# ─────────────────────────────────────────────
+# CERRAR TICKET (conversación)
+# ─────────────────────────────────────────────
+
+async def cerrar_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not check_authorized(update.effective_user.id):
+        return ConversationHandler.END
+
+    if context.args:
+        context.user_data["ticket_id"] = context.args[0]
+        await update.message.reply_text(
+            f"🔒 ¿Por qué cierras el ticket *#{context.args[0]}*? Escribe el motivo de cierre:",
+            parse_mode="Markdown"
+        )
+        return CERRAR_MOTIVO
+
+    await update.message.reply_text("🔒 *Cerrar ticket*\n\nEscribe el *ID* del ticket a cerrar:", parse_mode="Markdown")
+    return CERRAR_ID
+
+
+async def recibir_id_cerrar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["ticket_id"] = update.message.text.strip()
+    await update.message.reply_text(
+        f"🔒 ¿Por qué cierras el ticket *#{context.user_data['ticket_id']}*? Escribe el motivo:",
+        parse_mode="Markdown"
+    )
+    return CERRAR_MOTIVO
+
+
+async def recibir_motivo_cierre(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    motivo = update.message.text.strip()
+    ticket_id = context.user_data.get("ticket_id")
+    glpi = get_glpi(context)
+    try:
+        glpi.add_followup(ticket_id, f"[Cierre] {motivo}")
+        glpi.update_ticket_status(ticket_id, status=6)
+        await update.message.reply_text(f"✅ Ticket *#{ticket_id}* cerrado correctamente.", parse_mode="Markdown")
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error al cerrar el ticket:\n`{e}`", parse_mode="Markdown")
+    context.user_data.clear()
+    return ConversationHandler.END
+
+
+# ─────────────────────────────────────────────
+# CALLBACK GENÉRICO (botones inline desde /ticket)
+# ─────────────────────────────────────────────
+
+async def handle_inline_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    data = query.data
+
+    if data.startswith("comment_"):
+        ticket_id = data.split("_")[1]
+        context.user_data["ticket_id"] = ticket_id
+        await query.edit_message_text(f"💬 Escribe el comentario para el ticket *#{ticket_id}*:", parse_mode="Markdown")
+        context.user_data["awaiting_comment"] = True
+
+    elif data.startswith("close_"):
+        ticket_id = data.split("_")[1]
+        context.user_data["ticket_id"] = ticket_id
+        await query.edit_message_text(f"🔒 Escribe el motivo de cierre del ticket *#{ticket_id}*:", parse_mode="Markdown")
+        context.user_data["awaiting_close"] = True
+
+
+async def handle_free_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Maneja mensajes de texto fuera de conversaciones."""
+    if context.user_data.get("awaiting_comment"):
+        ticket_id = context.user_data.get("ticket_id")
+        glpi = get_glpi(context)
+        try:
+            glpi.add_followup(ticket_id, update.message.text.strip())
+            await update.message.reply_text(f"✅ Comentario añadido al ticket *#{ticket_id}*.", parse_mode="Markdown")
+        except Exception as e:
+            await update.message.reply_text(f"❌ Error:\n`{e}`", parse_mode="Markdown")
+        context.user_data.clear()
+
+    elif context.user_data.get("awaiting_close"):
+        ticket_id = context.user_data.get("ticket_id")
+        glpi = get_glpi(context)
+        try:
+            glpi.add_followup(ticket_id, f"[Cierre] {update.message.text.strip()}")
+            glpi.update_ticket_status(ticket_id, status=6)
+            await update.message.reply_text(f"✅ Ticket *#{ticket_id}* cerrado.", parse_mode="Markdown")
+        except Exception as e:
+            await update.message.reply_text(f"❌ Error:\n`{e}`", parse_mode="Markdown")
+        context.user_data.clear()
+
+    else:
+        await update.message.reply_text("Usa /ayuda para ver los comandos disponibles.")
+
+
+async def cancelar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.clear()
+    await update.message.reply_text("❌ Operación cancelada.")
+    return ConversationHandler.END
+
+
+# ─────────────────────────────────────────────
+# MAIN
+# ─────────────────────────────────────────────
+
+def main():
+    Config.validate()
+    app = Application.builder().token(Config.TELEGRAM_TOKEN).build()
+
+    # ConversationHandler: Crear ticket
+    crear_conv = ConversationHandler(
+        entry_points=[CommandHandler("nuevo", nuevo_ticket)],
+        states={
+            TICKET_TITULO:      [MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_titulo)],
+            TICKET_DESCRIPCION: [MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_descripcion)],
+            TICKET_URGENCIA:    [CallbackQueryHandler(recibir_urgencia, pattern="^urg_")],
+            TICKET_TIPO:        [CallbackQueryHandler(recibir_tipo, pattern="^tipo_")],
+            TICKET_CONFIRMAR:   [CallbackQueryHandler(confirmar_ticket, pattern="^confirm_")],
+        },
+        fallbacks=[CommandHandler("cancelar", cancelar)],
+    )
+
+    # ConversationHandler: Actualizar ticket
+    actualizar_conv = ConversationHandler(
+        entry_points=[CommandHandler("actualizar", actualizar_ticket)],
+        states={
+            ACTUALIZAR_ID:       [MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_id_actualizar)],
+            ACTUALIZAR_ACCION:   [CallbackQueryHandler(recibir_accion_actualizacion, pattern="^act_")],
+            ACTUALIZAR_COMENTARIO: [MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_comentario)],
+        },
+        fallbacks=[CommandHandler("cancelar", cancelar)],
+    )
+
+    # ConversationHandler: Cerrar ticket
+    cerrar_conv = ConversationHandler(
+        entry_points=[CommandHandler("cerrar", cerrar_ticket)],
+        states={
+            CERRAR_ID:    [MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_id_cerrar)],
+            CERRAR_MOTIVO:[MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_motivo_cierre)],
+        },
+        fallbacks=[CommandHandler("cancelar", cancelar)],
+    )
+
+    # Registrar handlers
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("ayuda", ayuda))
+    app.add_handler(CommandHandler("estado", estado))
+    app.add_handler(CommandHandler("mis_tickets", mis_tickets))
+    app.add_handler(CommandHandler("ticket", ver_ticket))
+    app.add_handler(crear_conv)
+    app.add_handler(actualizar_conv)
+    app.add_handler(cerrar_conv)
+    app.add_handler(CallbackQueryHandler(handle_inline_button))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_free_text))
+
+    # Iniciar notificador en background
+    if Config.NOTIFICATION_CHAT_IDS:
+        notifier = GLPINotifier(app.bot, get_glpi(app))
+        app.job_queue.run_repeating(
+            notifier.check_and_notify,
+            interval=Config.POLL_INTERVAL,
+            first=10,
+        )
+        logger.info(f"Notificador activo cada {Config.POLL_INTERVAL}s")
+
+    logger.info("Bot iniciado. Esperando mensajes...")
+    app.run_polling(drop_pending_updates=True)
+
+
+if __name__ == "__main__":
+    main()

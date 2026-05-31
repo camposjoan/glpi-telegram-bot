@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SoporteBot — Institut Puig Castellar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0e17;
+      --bg2:       #111827;
+      --bg3:       #1a2235;
+      --blue:      #3b82f6;
+      --blue-glow: #3b82f640;
+      --teal:      #14b8a6;
+      --teal-glow: #14b8a620;
+      --text:      #e2e8f0;
+      --muted:     #64748b;
+      --border:    #1e2d47;
+      --mono:      'DM Mono', monospace;
+      --display:   'Syne', sans-serif;
+      --body:      'DM Sans', sans-serif;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--body);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.4;
+    }
+
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 60px 60px;
+      opacity: 0.3;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .orb { position: fixed; border-radius: 50%; filter: blur(80px); pointer-events: none; z-index: 0; }
+    .orb-1 { width: 500px; height: 500px; background: var(--blue-glow); top: -100px; left: -100px; animation: drift1 12s ease-in-out infinite alternate; }
+    .orb-2 { width: 400px; height: 400px; background: var(--teal-glow); bottom: -80px; right: -80px; animation: drift2 10s ease-in-out infinite alternate; }
+    .orb-3 { width: 300px; height: 300px; background: #6366f120; top: 40%; left: 50%; transform: translate(-50%,-50%); animation: drift3 15s ease-in-out infinite alternate; }
+
+    @keyframes drift1 { to { transform: translate(40px, 30px); } }
+    @keyframes drift2 { to { transform: translate(-30px, -40px); } }
+    @keyframes drift3 { to { transform: translate(-40%, -60%); } }
+
+    .wrap { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 2rem; }
+
+    /* NAV */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      background: rgba(10,14,23,0.7);
+    }
+    .nav-inner {
+      max-width: 1100px; margin: 0 auto; padding: 0 2rem;
+      height: 60px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .nav-logo { font-family: var(--mono); font-size: 0.85rem; color: var(--blue); letter-spacing: 0.05em; }
+    .nav-logo span { color: var(--muted); }
+    .nav-links { display: flex; gap: 2rem; }
+    .nav-links a { font-size: 0.8rem; font-family: var(--mono); color: var(--muted); text-decoration: none; letter-spacing: 0.05em; transition: color 0.2s; }
+    .nav-links a:hover { color: var(--text); }
+
+    /* HERO */
+    .hero { min-height: 100vh; display: flex; align-items: center; padding-top: 60px; }
+    .hero-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; align-items: center; padding: 5rem 0; }
+
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 0.5rem;
+      font-family: var(--mono); font-size: 0.72rem; color: var(--teal);
+      border: 1px solid var(--teal); padding: 0.3rem 0.75rem; border-radius: 2px;
+      margin-bottom: 1.5rem; letter-spacing: 0.08em; animation: fadeUp 0.6s ease both;
+    }
+    .hero-badge::before {
+      content: ''; width: 6px; height: 6px; background: var(--teal);
+      border-radius: 50%; animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.4)} }
+
+    h1 {
+      font-family: var(--display); font-size: clamp(2.8rem, 5vw, 4.2rem);
+      font-weight: 800; line-height: 1.05; letter-spacing: -0.02em;
+      margin-bottom: 1.5rem; animation: fadeUp 0.6s 0.1s ease both;
+    }
+    h1 .accent { color: var(--blue); }
+    h1 .accent2 { color: var(--teal); }
+
+    .hero-desc {
+      font-size: 1.05rem; line-height: 1.7; color: #94a3b8;
+      font-weight: 300; margin-bottom: 2.5rem; animation: fadeUp 0.6s 0.2s ease both;
+    }
+    .hero-actions { display: flex; gap: 1rem; flex-wrap: wrap; animation: fadeUp 0.6s 0.3s ease both; }
+
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 0.6rem;
+      background: var(--blue); color: #fff; font-family: var(--mono);
+      font-size: 0.85rem; font-weight: 500; padding: 0.85rem 1.75rem;
+      border-radius: 3px; text-decoration: none; letter-spacing: 0.04em;
+      position: relative; overflow: hidden; transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .btn-primary::before { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent); }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 30px var(--blue-glow); }
+    .btn-primary svg { width: 18px; height: 18px; }
+
+    .btn-secondary {
+      display: inline-flex; align-items: center; gap: 0.6rem;
+      background: transparent; color: var(--muted); font-family: var(--mono);
+      font-size: 0.85rem; padding: 0.85rem 1.75rem; border-radius: 3px;
+      text-decoration: none; letter-spacing: 0.04em; border: 1px solid var(--border);
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .btn-secondary:hover { border-color: var(--blue); color: var(--text); }
+
+    /* ── CHAT MOCKUP ── */
+    .phone-wrap {
+      display: flex;
+      justify-content: center;
+      animation: fadeUp 0.6s 0.2s ease both;
+    }
+
+    .phone {
+      width: 300px;
+      background: #17212b;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.6), 0 0 0 1px #2a3a4a;
+      position: relative;
+    }
+
+    .phone-topbar {
+      background: #1c2d3a;
+      padding: 0.75rem 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      border-bottom: 1px solid #243447;
+    }
+    .phone-back {
+      color: #5b9bd5;
+      font-size: 1.1rem;
+      line-height: 1;
+    }
+    .phone-avatar {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--blue), var(--teal));
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem;
+      flex-shrink: 0;
+    }
+    .phone-info { flex: 1; }
+    .phone-name { font-size: 0.85rem; font-weight: 500; color: #fff; line-height: 1.2; }
+    .phone-status { font-size: 0.7rem; color: #5b9bd5; }
+
+    .phone-body {
+      padding: 1rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      min-height: 340px;
+      background: #0e1621;
+      background-image: url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23192433' fill-opacity='0.4'%3E%3Cpath d='M0 0h40v1H0zM0 0v40h1V0z'/%3E%3C/g%3E%3C/svg%3E");
+    }
+
+    /* Mensaje del usuario */
+    .msg-out {
+      align-self: flex-end;
+      background: #2b5278;
+      color: #fff;
+      border-radius: 12px 12px 2px 12px;
+      padding: 0.55rem 0.85rem;
+      font-size: 0.82rem;
+      max-width: 75%;
+      line-height: 1.4;
+      position: relative;
+    }
+    .msg-time-out {
+      font-size: 0.6rem;
+      color: #8ab4d4;
+      text-align: right;
+      margin-top: 2px;
+    }
+
+    /* Mensaje del bot */
+    .msg-in {
+      align-self: flex-start;
+      background: #182533;
+      color: #e2e8f0;
+      border-radius: 2px 12px 12px 12px;
+      padding: 0.7rem 0.85rem;
+      font-size: 0.78rem;
+      max-width: 88%;
+      line-height: 1.6;
+      position: relative;
+      border-left: 2px solid var(--blue);
+    }
+    .msg-in .bot-name {
+      font-size: 0.68rem;
+      color: var(--blue);
+      font-weight: 600;
+      margin-bottom: 0.3rem;
+      font-family: var(--mono);
+    }
+    .msg-time-in { font-size: 0.6rem; color: #4a6a8a; margin-top: 4px; }
+
+    .msg-in .cmd {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--teal);
+      background: #0e1e2e;
+      padding: 0.15rem 0.4rem;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .msg-in .emoji { font-size: 0.9rem; }
+
+    /* Botones inline del bot */
+    .inline-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      margin-top: 0.5rem;
+    }
+    .inline-btn {
+      background: #1f3347;
+      border: 1px solid #2a4a6a;
+      color: #5b9bd5;
+      font-size: 0.68rem;
+      font-family: var(--mono);
+      padding: 0.35rem 0.4rem;
+      border-radius: 4px;
+      text-align: center;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .inline-btn:hover { background: #254060; }
+    .inline-btn.full { grid-column: 1 / -1; }
+
+    .phone-input {
+      background: #1c2d3a;
+      border-top: 1px solid #243447;
+      padding: 0.6rem 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .phone-input-box {
+      flex: 1;
+      background: #243447;
+      border-radius: 20px;
+      padding: 0.45rem 0.85rem;
+      font-size: 0.75rem;
+      color: #5a7a9a;
+      font-family: var(--body);
+    }
+    .phone-send {
+      width: 32px; height: 32px;
+      background: var(--blue);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .phone-send svg { width: 14px; height: 14px; fill: white; }
+
+    /* SECCIONES */
+    .section { padding: 6rem 0; }
+    .section-label { font-family: var(--mono); font-size: 0.72rem; color: var(--teal); letter-spacing: 0.12em; margin-bottom: 1rem; }
+    .section-title { font-family: var(--display); font-size: clamp(1.8rem, 3vw, 2.6rem); font-weight: 800; line-height: 1.1; margin-bottom: 1rem; letter-spacing: -0.02em; }
+    .section-sub { color: #64748b; font-weight: 300; font-size: 1rem; max-width: 500px; line-height: 1.7; }
+
+    .features-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 1.5px; background: var(--border); margin-top: 3.5rem; border: 1px solid var(--border);
+    }
+    .feature { background: var(--bg); padding: 2rem; position: relative; overflow: hidden; transition: background 0.3s; }
+    .feature:hover { background: var(--bg2); }
+    .feature::after {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--blue), transparent); opacity: 0; transition: opacity 0.3s;
+    }
+    .feature:hover::after { opacity: 1; }
+    .feature-icon { font-size: 1.4rem; margin-bottom: 1rem; }
+    .feature-title { font-family: var(--display); font-size: 1rem; font-weight: 700; margin-bottom: 0.5rem; }
+    .feature-desc { font-size: 0.85rem; color: var(--muted); line-height: 1.65; font-weight: 300; }
+    .feature-cmd { display: inline-block; font-family: var(--mono); font-size: 0.72rem; color: var(--blue); background: var(--bg3); padding: 0.2rem 0.5rem; border-radius: 2px; margin-top: 0.75rem; }
+
+    /* GRUPOS */
+    .grupos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-top: 3rem; }
+    .grupo-card {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 4px;
+      padding: 1.75rem; position: relative; overflow: hidden; transition: transform 0.2s, border-color 0.2s;
+    }
+    .grupo-card:hover { transform: translateY(-3px); border-color: var(--blue); }
+    .grupo-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+    .grupo-card.smx::before  { background: linear-gradient(90deg, #3b82f6, #06b6d4); }
+    .grupo-card.asix::before { background: linear-gradient(90deg, #8b5cf6, #3b82f6); }
+    .grupo-card.dam::before  { background: linear-gradient(90deg, #14b8a6, #22c55e); }
+    .grupo-label { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); letter-spacing: 0.1em; margin-bottom: 0.5rem; }
+    .grupo-name { font-family: var(--display); font-size: 1.3rem; font-weight: 800; margin-bottom: 0.25rem; }
+    .grupo-count { font-size: 0.82rem; color: var(--muted); font-weight: 300; }
+    .grupo-num { position: absolute; bottom: 1.5rem; right: 1.75rem; font-family: var(--mono); font-size: 2.5rem; font-weight: 500; color: var(--border); line-height: 1; }
+
+    /* CTA */
+    .cta-section { padding: 6rem 0; text-align: center; }
+    .cta-box {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 6px;
+      padding: 4rem 3rem; position: relative; overflow: hidden;
+    }
+    .cta-box::before {
+      content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--blue), var(--teal), transparent);
+    }
+    .cta-box h2 { font-family: var(--display); font-size: clamp(1.8rem, 3vw, 2.8rem); font-weight: 800; margin-bottom: 1rem; letter-spacing: -0.02em; }
+    .cta-box p { color: var(--muted); font-weight: 300; font-size: 1rem; max-width: 480px; margin: 0 auto 2.5rem; line-height: 1.7; }
+
+    .btn-big {
+      display: inline-flex; align-items: center; gap: 0.75rem;
+      background: var(--blue); color: #fff; font-family: var(--mono);
+      font-size: 1rem; font-weight: 500; padding: 1.1rem 2.5rem; border-radius: 3px;
+      text-decoration: none; letter-spacing: 0.04em; position: relative; overflow: hidden;
+      transition: transform 0.2s, box-shadow 0.3s; box-shadow: 0 0 40px var(--blue-glow);
+    }
+    .btn-big:hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 12px 50px rgba(59,130,246,0.4); }
+    .btn-big svg { width: 22px; height: 22px; }
+
+    /* FOOTER */
+    footer { border-top: 1px solid var(--border); padding: 2rem 0; }
+    .footer-inner {
+      max-width: 1100px; margin: 0 auto; padding: 0 2rem;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 0.5rem;
+    }
+    .footer-left { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+    .footer-center { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+    .footer-center span { color: var(--blue); }
+    .footer-right { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+    .footer-right a { color: var(--blue); text-decoration: none; }
+
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    .reveal { opacity: 0; transform: translateY(24px); transition: opacity 0.6s ease, transform 0.6s ease; }
+    .reveal.visible { opacity: 1; transform: none; }
+
+    /* Typing dots */
+    .typing-dots { display: inline-flex; gap: 3px; align-items: center; padding: 4px 0; }
+    .typing-dots span { width: 5px; height: 5px; background: #5b9bd5; border-radius: 50%; animation: typingDot 1.2s infinite; }
+    .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes typingDot { 0%,60%,100%{opacity:0.2;transform:scale(0.8)} 30%{opacity:1;transform:scale(1)} }
+
+    @media (max-width: 768px) {
+      .hero-inner { grid-template-columns: 1fr; gap: 2rem; }
+      .features-grid { grid-template-columns: 1fr; }
+      .grupos-grid { grid-template-columns: 1fr; }
+      .admin-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .footer-inner { flex-direction: column; text-align: center; }
+    }
+
+    /* ADMIN NAV LINK */
+    .nav-admin {
+      color: var(--teal) !important;
+      border: 1px solid var(--teal) !important;
+      padding: 0.25rem 0.75rem;
+      border-radius: 2px;
+      transition: background 0.2s, color 0.2s !important;
+    }
+    .nav-admin:hover { background: var(--teal) !important; color: #000 !important; }
+
+    /* ADMIN SECTION */
+    .admin-section { padding: 6rem 0; }
+    .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; margin-top: 3rem; }
+
+    .admin-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+    .admin-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, var(--teal), var(--blue));
+    }
+    .admin-card-header {
+      background: var(--bg3); padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 0.75rem;
+    }
+    .admin-card-icon {
+      width: 32px; height: 32px;
+      background: linear-gradient(135deg, var(--teal), var(--blue));
+      border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 0.9rem;
+    }
+    .admin-card-title { font-family: var(--mono); font-size: 0.8rem; color: var(--text); letter-spacing: 0.05em; }
+    .admin-card-body { padding: 1.5rem; }
+
+    .admin-info-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 0.6rem 0; border-bottom: 1px solid var(--border); font-size: 0.82rem;
+    }
+    .admin-info-row:last-child { border-bottom: none; }
+    .admin-info-label { color: var(--muted); font-family: var(--mono); font-size: 0.72rem; }
+    .admin-info-val { color: var(--text); font-family: var(--mono); font-size: 0.72rem; }
+    .admin-info-val.ok { color: #22c55e; }
+
+    .btn-admin {
+      display: inline-flex; align-items: center; gap: 0.6rem;
+      background: linear-gradient(135deg, var(--teal), #0d9488);
+      color: #000; font-family: var(--mono); font-size: 0.85rem; font-weight: 500;
+      padding: 0.85rem 1.75rem; border-radius: 3px; text-decoration: none;
+      letter-spacing: 0.04em; margin-top: 1.25rem; width: 100%; justify-content: center;
+      transition: transform 0.2s, box-shadow 0.2s; box-shadow: 0 0 20px rgba(20,184,166,0.3);
+    }
+    .btn-admin:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(20,184,166,0.4); }
+    .btn-admin svg { width: 16px; height: 16px; }
+
+    .admin-steps { list-style: none; }
+    .admin-step {
+      display: flex; gap: 1rem; align-items: flex-start;
+      padding: 0.75rem 0; border-bottom: 1px solid var(--border);
+    }
+    .admin-step:last-child { border-bottom: none; }
+    .admin-step-num {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--bg3); border: 1px solid var(--teal);
+      color: var(--teal); font-family: var(--mono); font-size: 0.65rem;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;
+    }
+    .admin-step-text { font-size: 0.82rem; color: var(--muted); line-height: 1.5; }
+    .admin-step-text strong { color: var(--text); }
+
+    .admin-warn-box {
+      background: #1a1500; border: 1px solid #f59e0b40; border-radius: 4px;
+      padding: 0.85rem 1rem; margin-top: 1rem; font-size: 0.78rem;
+      color: #f59e0b; font-family: var(--mono); display: flex; gap: 0.5rem; align-items: flex-start;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
+  <nav>
+    <div class="nav-inner">
+      <div class="nav-logo">soporte<span>/</span>bot</div>
+      <div class="nav-links">
+        <a href="#funciones">Funciones</a>
+        <a href="#grupos">Grupos</a>
+        <a href="#acceso">Acceso</a>
+        <a href="#admin" class="nav-admin">⚙ Administración</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-inner">
+        <div>
+          <div class="hero-badge">SISTEMA ACTIVO</div>
+          <h1>
+            Soporte técnico<br>
+            desde <span class="accent">Telegram</span>,<br>
+            integrado con <span class="accent2">GLPI</span>
+          </h1>
+          <p class="hero-desc">
+            Abre tickets, consulta el estado de tus incidencias
+            y recibe notificaciones en tiempo real — sin salir de Telegram.
+            Disponible para todos los alumnos del Institut Puig Castellar.
+          </p>
+          <div class="hero-actions">
+            <a href="https://t.me/glpipuig_bot" class="btn-primary" target="_blank">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.562 8.069l-2.042 9.617c-.146.658-.537.818-1.084.508l-3-2.21-1.447 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.12L7.127 14.6l-2.95-.924c-.642-.2-.654-.642.136-.953l11.527-4.444c.537-.194 1.006.131.722.79z"/>
+              </svg>
+              Abrir el bot
+            </a>
+            <a href="#funciones" class="btn-secondary">Ver funciones →</a>
+          </div>
+        </div>
+
+        <!-- CHAT MOCKUP -->
+        <div class="phone-wrap">
+          <div class="phone">
+            <div class="phone-topbar">
+              <div class="phone-back">‹</div>
+              <div class="phone-avatar">🤖</div>
+              <div class="phone-info">
+                <div class="phone-name">SoporteBot GLPI</div>
+                <div class="phone-status">en línea</div>
+              </div>
+            </div>
+
+            <div class="phone-body" id="chatBody">
+
+              <!-- Mensaje usuario: /start -->
+              <div class="msg-out" id="m0" style="opacity:0">
+                /start
+                <div class="msg-time-out">09:01</div>
+              </div>
+
+              <!-- Typing indicator -->
+              <div class="msg-in" id="typing" style="opacity:0; padding: 0.55rem 0.85rem;">
+                <div class="typing-dots"><span></span><span></span><span></span></div>
+              </div>
+
+              <!-- Respuesta del bot -->
+              <div class="msg-in" id="m1" style="opacity:0">
+                <div class="bot-name">SoporteBot GLPI</div>
+                <span class="emoji">👋</span> <strong>Bienvenido al sistema de soporte</strong><br><br>
+                Puedo gestionar tus tickets de soporte técnico directamente desde Telegram.<br><br>
+                <span class="cmd">/nuevo</span> &nbsp;Crear un ticket<br>
+                <span class="cmd">/mis_tickets</span> &nbsp;Ver tickets<br>
+                <span class="cmd">/stats</span> &nbsp;Estadísticas<br>
+                <span class="cmd">/ayuda</span> &nbsp;Más comandos
+                <div class="inline-btns">
+                  <div class="inline-btn">📝 Nuevo ticket</div>
+                  <div class="inline-btn">🔍 Mis tickets</div>
+                  <div class="inline-btn full">📊 Ver estadísticas</div>
+                </div>
+                <div class="msg-time-in">09:01</div>
+              </div>
+
+            </div>
+
+            <div class="phone-input">
+              <div class="phone-input-box">Escribe un comando...</div>
+              <div class="phone-send">
+                <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- FUNCIONES -->
+  <section class="section" id="funciones">
+    <div class="wrap">
+      <div class="reveal">
+        <div class="section-label">// FUNCIONALIDADES</div>
+        <h2 class="section-title">Todo lo que necesitas<br>en un solo bot</h2>
+        <p class="section-sub">Gestiona el ciclo de vida completo de tus incidencias sin abrir el navegador.</p>
+      </div>
+      <div class="features-grid reveal">
+        <div class="feature">
+          <div class="feature-icon">📝</div>
+          <div class="feature-title">Crear tickets</div>
+          <div class="feature-desc">Flujo guiado en 5 pasos: título, descripción, urgencia, tipo y grupo. Sin formularios web.</div>
+          <div class="feature-cmd">/nuevo</div>
+        </div>
+        <div class="feature">
+          <div class="feature-icon">🔍</div>
+          <div class="feature-title">Consultar estado</div>
+          <div class="feature-desc">Ve todos tus tickets abiertos o el detalle de uno concreto con su estado actualizado.</div>
+          <div class="feature-cmd">/mis_tickets · /ticket</div>
+        </div>
+        <div class="feature">
+          <div class="feature-icon">💬</div>
+          <div class="feature-title">Añadir comentarios</div>
+          <div class="feature-desc">Actualiza tus tickets con información adicional o marca el estado directamente desde el chat.</div>
+          <div class="feature-cmd">/actualizar</div>
+        </div>
+        <div class="feature">
+          <div class="feature-icon">🔒</div>
+          <div class="feature-title">Cerrar incidencias</div>
+          <div class="feature-desc">Cierra tickets indicando el motivo de resolución. Todo queda registrado en GLPI.</div>
+          <div class="feature-cmd">/cerrar</div>
+        </div>
+        <div class="feature">
+          <div class="feature-icon">📊</div>
+          <div class="feature-title">Dashboard en vivo</div>
+          <div class="feature-desc">Estadísticas del sistema: tickets por estado, urgencia y grupo con barras visuales.</div>
+          <div class="feature-cmd">/stats</div>
+        </div>
+        <div class="feature">
+          <div class="feature-icon">📋</div>
+          <div class="feature-title">Informe semanal</div>
+          <div class="feature-desc">Resumen automático de la actividad de la semana con tickets urgentes y tasa de resolución.</div>
+          <div class="feature-cmd">/informe</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GRUPOS -->
+  <section class="section" id="grupos">
+    <div class="wrap">
+      <div class="reveal">
+        <div class="section-label">// GRUPOS DE CLASE</div>
+        <h2 class="section-title">Organizado por<br>tu clase</h2>
+        <p class="section-sub">Cada ticket queda asignado a tu grupo. Usa <code style="font-family:var(--mono);color:var(--blue)">/migrupo</code> para establecer tu clase por defecto.</p>
+      </div>
+      <div class="grupos-grid reveal">
+        <div class="grupo-card smx">
+          <div class="grupo-label">GRUP 01</div>
+          <div class="grupo-name">SMX</div>
+          <div class="grupo-count">Clase A · 8 alumnos</div>
+          <div class="grupo-num">A</div>
+        </div>
+        <div class="grupo-card asix">
+          <div class="grupo-label">GRUP 02</div>
+          <div class="grupo-name">ASIX</div>
+          <div class="grupo-count">Clase B · 8 alumnos</div>
+          <div class="grupo-num">B</div>
+        </div>
+        <div class="grupo-card dam">
+          <div class="grupo-label">GRUP 03</div>
+          <div class="grupo-name">DAM</div>
+          <div class="grupo-count">Clase C · 8 alumnos</div>
+          <div class="grupo-num">C</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="cta-section" id="acceso">
+    <div class="wrap">
+      <div class="cta-box reveal">
+        <h2>Empieza ahora mismo</h2>
+        <p>Abre el bot en Telegram, escribe <strong style="color:var(--text);font-family:var(--mono)">/start</strong> y ya puedes gestionar tus tickets de soporte técnico.</p>
+        <a href="https://t.me/glpipuig_bot" class="btn-big" target="_blank">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.562 8.069l-2.042 9.617c-.146.658-.537.818-1.084.508l-3-2.21-1.447 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.12L7.127 14.6l-2.95-.924c-.642-.2-.654-.642.136-.953l11.527-4.444c.537-.194 1.006.131.722.79z"/>
+          </svg>
+          Acceder al bot de Telegram
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADMIN -->
+  <section class="admin-section" id="admin">
+    <div class="wrap">
+      <div class="reveal">
+        <div class="section-label">// ACCESO ADMINISTRACIÓN</div>
+        <h2 class="section-title">Panel de administración<br>de tickets</h2>
+        <p class="section-sub">Accede a GLPI para gestionar, asignar y resolver las incidencias que los alumnos han creado desde el bot.</p>
+      </div>
+
+      <div class="admin-grid reveal">
+
+        <!-- Tarjeta acceso -->
+        <div class="admin-card">
+          <div class="admin-card-header">
+            <div class="admin-card-icon">🔐</div>
+            <div class="admin-card-title">ACCESO PANEL GLPI</div>
+          </div>
+          <div class="admin-card-body">
+            <div class="admin-info-row">
+              <span class="admin-info-label">URL del sistema</span>
+              <span class="admin-info-val">localhost/glpi</span>
+            </div>
+            <div class="admin-info-row">
+              <span class="admin-info-label">Estado</span>
+              <span class="admin-info-val ok">● Activo</span>
+            </div>
+            <div class="admin-info-row">
+              <span class="admin-info-label">API REST</span>
+              <span class="admin-info-val ok">● Habilitada</span>
+            </div>
+            <div class="admin-info-row">
+              <span class="admin-info-label">Grupos activos</span>
+              <span class="admin-info-val">SMX · ASIX · DAM</span>
+            </div>
+            <div class="admin-info-row">
+              <span class="admin-info-label">Alumnos registrados</span>
+              <span class="admin-info-val">24 usuarios</span>
+            </div>
+
+            <a href="http://localhost/front/central.php" class="btn-admin" target="_blank">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/>
+              </svg>
+              Entrar al panel GLPI
+            </a>
+
+            <div class="admin-warn-box">
+              ⚠ Solo para administradores del sistema. Usa tus credenciales de administrador de GLPI.
+            </div>
+          </div>
+        </div>
+
+        <!-- Tarjeta instrucciones -->
+        <div class="admin-card">
+          <div class="admin-card-header">
+            <div class="admin-card-icon">📖</div>
+            <div class="admin-card-title">CÓMO GESTIONAR TICKETS</div>
+          </div>
+          <div class="admin-card-body">
+            <ul class="admin-steps">
+              <li class="admin-step">
+                <div class="admin-step-num">1</div>
+                <div class="admin-step-text">Accede al panel con el botón de arriba usando tu usuario y contraseña de <strong>administrador GLPI</strong>.</div>
+              </li>
+              <li class="admin-step">
+                <div class="admin-step-num">2</div>
+                <div class="admin-step-text">Ve a <strong>Soporte → Tickets</strong> para ver todas las incidencias abiertas por los alumnos desde el bot.</div>
+              </li>
+              <li class="admin-step">
+                <div class="admin-step-num">3</div>
+                <div class="admin-step-text">Filtra por <strong>grupo</strong> (SMX / ASIX / DAM) para ver solo los tickets de una clase concreta.</div>
+              </li>
+              <li class="admin-step">
+                <div class="admin-step-num">4</div>
+                <div class="admin-step-text">Asigna el ticket a un técnico, añade un <strong>seguimiento</strong> y cambia el estado a "En proceso".</div>
+              </li>
+              <li class="admin-step">
+                <div class="admin-step-num">5</div>
+                <div class="admin-step-text">Una vez resuelta la incidencia, cierra el ticket. El alumno recibirá la <strong>notificación automática</strong> en Telegram.</div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-inner">
+      <div class="footer-left">Institut Puig Castellar · CFGS ASIX · 2025–2026</div>
+      <div class="footer-center">Desarrollado por <span>Joan Campos</span></div>
+      <div class="footer-right">Bot integrado con <a href="https://glpi-project.org" target="_blank">GLPI</a> via API REST</div>
+    </div>
+  </footer>
+
+  <script>
+    // Scroll reveal
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((e, i) => {
+        if (e.isIntersecting) {
+          setTimeout(() => e.target.classList.add('visible'), i * 80);
+        }
+      });
+    }, { threshold: 0.1 });
+    document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+    // Chat animation sequence
+    const show = (id, delay) => setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) { el.style.transition = 'opacity 0.4s ease, transform 0.4s ease'; el.style.transform = 'translateY(6px)'; el.style.opacity = '1'; setTimeout(() => el.style.transform = 'none', 10); }
+    }, delay);
+
+    show('m0', 900);
+    show('typing', 1500);
+    setTimeout(() => {
+      const t = document.getElementById('typing');
+      if (t) t.style.opacity = '0';
+      show('m1', 200);
+    }, 2800);
+  </script>
+</body>
+</html>
